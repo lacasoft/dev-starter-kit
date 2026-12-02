@@ -228,7 +228,12 @@ const toolInput = payload.tool_input || {};
 
 switch (action) {
   case "pre-bash": {
-    const cmd = toolInput.command || "";
+    // `FOO=1 npx …` y `env FOO=1 npm install …` corren lo mismo que sin la variable: se quitan las
+    // asignaciones del inicio de cada comando para que los patrones anclados al comando las vean.
+    const cmd = (toolInput.command || "").replace(
+      /(^|[;&|]\s*)(?:env\s+)?(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s;&|]*)\s+)+/g,
+      "$1"
+    );
     const esRmRf = /\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r/i.test(cmd);
     const sobreRaiz = /\s(\/|~|\$HOME)(\s|\/|\*|$)/.test(cmd);
     if (esRmRf && sobreRaiz) {

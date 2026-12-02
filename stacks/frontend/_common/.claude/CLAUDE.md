@@ -30,5 +30,9 @@
 - **CSP** estricta (sin `unsafe-inline`; nonces o hashes) y, donde el navegador lo soporte, Trusted Types para cerrar XSS por DOM. Cookies de sesión `Secure`, `HttpOnly` y `SameSite`.
 - Sanitiza HTML antes de inyectarlo (XSS); no confíes en datos del backend para `innerHTML`/`[innerHTML]`.
 
+## Plataforma web actual
+- Antes de escribir HTML, CSS o JS del cliente, consulta la skill `modern-web-guidance` (guías de Google Chrome): lo que recuerda el modelo puede estar obsoleto, y la plataforma ya resuelve sin librería diálogos, popovers, validación o animaciones.
+- Usa sin respaldo las funciones *Baseline Widely available*; para las demás, aplica el respaldo que indica la guía, salvo que `CLAUDE.project.md` defina otra política de navegadores.
+
 ## Agentes/skills recomendados (los instala el kit)
-Agentes: `frontend-developer`, `ui-ux-designer`, `code-reviewer`. Skills: `frontend-design`, `ui-design-system`, `senior-frontend`, `clean-code`.
+Agentes: `frontend-developer`, `ui-designer`, `ux-researcher`, `reviewer`. Skills: `modern-web-guidance`, `clean-code`.

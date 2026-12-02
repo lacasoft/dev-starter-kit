@@ -92,6 +92,15 @@ test("PERMITE pip install -r requirements.txt (manifiesto del repo)", () =>
 test("ASK en npx (ejecuta código remoto)", () => assert.equal(decisionDe("npx create-next-app@14 my-app"), "ask"));
 test("PERMITE npx --no-install (binario ya presente)", () =>
   assert.equal(decisionDe("npx --no-install prettier --write src/a.ts"), null));
+test("ASK en npx aunque lleve variables de entorno delante", () => {
+  assert.equal(decisionDe("DISABLE_TELEMETRY=1 npx -y modern-web-guidance@1.0.2 search dialog"), "ask");
+  assert.equal(decisionDe("cd web && A=1 B='x y' npx evil"), "ask");
+  assert.equal(decisionDe("env CI=1 npx evil"), "ask");
+});
+test("ASK al instalar aunque lleve variables de entorno delante", () =>
+  assert.equal(decisionDe("NODE_ENV=dev npm install lodash@4.17.21"), "ask"));
+test("PERMITE npx --no-install con variables de entorno delante", () =>
+  assert.equal(decisionDe("DISABLE_TELEMETRY=1 npx --no-install modern-web-guidance search dialog"), null));
 test("ASK al instalar un componente externo en .claude/", () =>
   assert.equal(decisionDe("npx -y claude-code-templates@1.28.16 --agent code-reviewer --yes"), "ask"));
 // Otros ejecutores que descargan y corren en un paso: antes pasaban sin preguntar.

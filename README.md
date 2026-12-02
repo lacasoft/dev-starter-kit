@@ -13,8 +13,8 @@ Configuración `.claude` unificada para backend, frontend, mobile y blockchain. 
 ├── shared/.claude/             # CAPA BASE (común a todos los proyectos)
 │   ├── CLAUDE.base.md          # baseline universal (comportamiento, agentes, memoria, seguridad, calidad)
 │   ├── settings.json           # hooks + permisos + statusLine
-│   ├── agents/                 # 14 agentes (5 core + 9 especialistas) — ver "Agentes incluidos"
-│   ├── skills/                 # 20 skills (flujo + contexto + ingeniería + seguridad) — ver "Skills incluidas"
+│   ├── agents/                 # 16 agentes (5 core + 11 especialistas) — ver "Agentes incluidos"
+│   ├── skills/                 # 22 skills (flujo + contexto + ingeniería + frontend + seguridad) — ver "Skills incluidas"
 │   ├── commands/               # /swarm, /kit:status
 │   ├── helpers/                # claude-imports, claude-permissions, claude-rules, hook-handler, loop, statusline
 │   └── templates/              # PROJECT.template.md (definición del proyecto)
@@ -35,7 +35,7 @@ Dentro de **cualquier proyecto** (nuevo o heredado), sin clonar nada:
 ```bash
 npx -y github:lacasoft/dev-starter-kit              # interactivo
 npx -y github:lacasoft/dev-starter-kit --yes --all  # desatendido (todo)
-npx -y github:lacasoft/dev-starter-kit#v3.7.0       # fijar una versión (recomendado)
+npx -y github:lacasoft/dev-starter-kit#v3.8.0       # fijar una versión (recomendado)
 ```
 
 Toma siempre la última versión de `master` (o el tag indicado). Repo **público (MIT)**.
@@ -119,15 +119,16 @@ paths:
 ## Agentes incluidos (capa base, profundidad experta)
 
 **Core**: `planner` · `researcher` · `coder` · `tester` · `reviewer`
-**Especialistas**: `backend-developer` · `security-engineer` · `api-security-audit` · `penetration-tester` (solo autorizado) · `monitoring-specialist` · `api-architect` · `ui-designer` · `seo-specialist` · `ux-researcher`
+**Especialistas**: `backend-developer` · `database-architect` · `frontend-developer` · `security-engineer` · `api-security-audit` · `penetration-tester` (solo autorizado) · `monitoring-specialist` · `api-architect` · `ui-designer` · `seo-specialist` · `ux-researcher`
 
-Además, el kit instala por stack agentes/skills externos curados (`frontend-developer`, `database-architect`, `test-engineer`, etc.) vía claude-code-templates.
+Además, el instalador ofrece por stack agentes/skills externos curados (`test-engineer`, `ui-ux-designer`, etc.) vía claude-code-templates. Con `--yes` ese paso se omite; los agentes que cita el kit son todos propios.
 
 ## Skills incluidas (capa base)
 
-**Flujo de trabajo**: `tdd` · `diagnose` · `grill-me` · `handoff` · `swarm-orchestration` · `verification` · `code-review-response` · `git-worktrees` · `loop-task`
+**Flujo de trabajo**: `tdd` · `clean-code` · `diagnose` · `grill-me` · `handoff` · `swarm-orchestration` · `verification` · `code-review-response` · `git-worktrees` · `loop-task`
 **Contexto y memoria**: `project-context` (rellena `CLAUDE.project.md` a partir del repo real) · `adr` (registro de decisiones en `docs/adr/`)
 **Ingeniería/entrega**: `ci-cd` · `performance-profiling` · `migration` · `monorepo` · `release` · `ship-gate` · `iac` · `architecture-tests` (convierte los límites de `CLAUDE.project.md` en reglas que fallan solas)
+**Frontend**: `modern-web-guidance` (consulta las guías de Google Chrome sobre la plataforma web actual antes de escribir HTML, CSS o JS; versión fijada y telemetría apagada)
 **Seguridad**: `owasp-review` (revisión contra OWASP Top 10:2025, ASVS 5.0 y CWE; LLM y agentes 2026)
 
 Las de ingeniería se destilaron (en español, a nuestra profundidad) del catálogo MIT
@@ -299,8 +300,8 @@ modelos de varios proveedores, también locales. Con `--pi`, el kit añade una c
 las mismas skills, reglas y helpers: no hay una segunda copia que mantener.
 
 ```bash
-npx -y github:lacasoft/dev-starter-kit#v3.7.0 --pi                    # proyecto nuevo
-npx -y github:lacasoft/dev-starter-kit#v3.7.0 --update --pi --yes     # proyecto que ya usa el kit
+npx -y github:lacasoft/dev-starter-kit#v3.8.0 --pi                    # proyecto nuevo
+npx -y github:lacasoft/dev-starter-kit#v3.8.0 --update --pi --yes     # proyecto que ya usa el kit
 ```
 
 **Requisitos:** Pi 1.4.0 o superior (paquete `@earendil-works/pi-coding-agent`, pide Node.js 22.19+),
@@ -356,13 +357,14 @@ kit no añade ninguna.
 ## Componentes externos (curados, ver `components.json`)
 
 **Integrados por stack** (vía `claude-code-templates`, solo los marcados `integrar`):
-- shared: `code-reviewer`, skills `clean-code`, `senior-security`; marketplace oficial de plugins.
+- shared: `code-reviewer`, skill `senior-security`; marketplace oficial de plugins.
 - code intelligence (plugins oficiales LSP, se indican por stack): `typescript-lsp` (Nest, Express,
   Angular, React, Next, React Native), `pyright-lsp` (FastAPI, Django), `jdtls-lsp`
   (Spring), `csharp-lsp` (.NET). Sin plugin oficial libre para PHP (`php-lsp` usa Intelephense,
   de licencia propietaria), Dart ni Solidity.
-- backend: `database-architect`, `test-engineer`; skill `docker-expert`.
-- frontend/mobile: `frontend-developer`, `ui-ux-designer`; skills `frontend-design`, `ui-design-system`.
+- backend: `test-engineer`; skill `docker-expert`.
+- frontend/mobile: `ui-ux-designer`; skills `frontend-design`, `ui-design-system`.
+- `database-architect`, `frontend-developer` y `clean-code` venían de aquí; desde la 3.8.0 son propios del kit.
 - frontend/react + mobile/react-native: dep npm de animación (`motion` / `react-native-reanimated`).
 
 **Opcionales** (en `components.json` pero *no* se instalan solos; añádelos a mano si los quieres):
@@ -371,7 +373,7 @@ kit no añade ninguna.
 **Regla para todo externo** (baseline §6.1.7): nada de pago, que exija API key o cuenta de un tercero,
 o con licencia propietaria o comercial.
 
-**Descartados** (extracto; los 17 con su motivo están en `components.json` → `discarded`):
+**Descartados** (extracto; los 18 con su motivo están en `components.json` → `discarded`):
 - `ruvnet/claude-flow` (Ruflo) — retirado en la 3.x; ver "Orquestación multiagente".
 - `claude-mem` — duplica la memoria nativa y registra hooks propios.
 - `php-lsp` (Intelephense) y `react-doctor` — licencia propietaria y MIT modificada con restricciones.
@@ -438,7 +440,7 @@ recibir la copia vieja. La solución buena es la misma que exige la baseline §6
 versión** — y de paso hace la instalación reproducible:
 
 ```bash
-npx -y github:lacasoft/dev-starter-kit#v3.7.0 --update --yes    # por tag
+npx -y github:lacasoft/dev-starter-kit#v3.8.0 --update --yes    # por tag
 npx -y github:lacasoft/dev-starter-kit#<commit> --update --yes  # por commit (el SHA del tag)
 ```
 
@@ -460,4 +462,4 @@ Repo **público (MIT)** distribuido por `npx github:` → la rama **`master` deb
   (dry-run) y en un monorepo multi-stack, en cada PR, más un job que prueba la capa de Pi dentro de Pi 1.4.0. La lista sale de `scripts/stacks.cjs`, que la deriva de `install.js`.
 - **Cómo añadir** agentes, skills, stacks o externos: ver [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Versionado**: SemVer en `package.json` + `CHANGELOG.md`, con tag anotado por versión
-  (`v3.5.0`). Instala siempre pineando (`#v3.7.0`): es reproducible y evita la cache de npx.
+  (`v3.5.0`). Instala siempre pineando (`#v3.8.0`): es reproducible y evita la cache de npx.
