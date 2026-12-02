@@ -9,7 +9,6 @@
       { "id": "development-tools/code-reviewer", "rec": "integrar", "why": "review multi-lenguaje con gate de seguridad/merge" }
     ],
     "skills": [
-      { "id": "development/clean-code", "rec": "integrar", "why": "estándares base para todos los stacks" },
       { "id": "development/senior-security", "rec": "integrar", "why": "threat modeling/pentest transversal" }
     ],
     "pluginMarketplaces": [
@@ -25,7 +24,6 @@
   "stacks": {
     "backend": {
       "agents": [
-        { "id": "database/database-architect", "rec": "integrar", "why": "modelado de datos (declara model: sonnet)" },
         { "id": "development-tools/test-engineer", "rec": "integrar", "why": "marco de testing (pirámide/gates)" },
         { "id": "expert-advisors/architect-review", "rec": "opcional", "why": "consistencia SOLID/arquitectura" }
       ],
@@ -35,7 +33,6 @@
     },
     "frontend": {
       "agents": [
-        { "id": "development-team/frontend-developer", "rec": "integrar", "why": "reglas web (a11y, state, cobertura)" },
         { "id": "development-team/ui-ux-designer", "rec": "integrar", "why": "auditoría UX (rol ausente en core)" }
       ],
       "skills": [
@@ -50,7 +47,6 @@
     },
     "mobile": {
       "agents": [
-        { "id": "development-team/frontend-developer", "rec": "integrar", "why": "desarrollo de UI" },
         { "id": "development-team/ui-ux-designer", "rec": "integrar", "why": "auditoría UX" }
       ],
       "skills": [
@@ -119,6 +115,7 @@
   },
 
   "discarded": {
+    "database/database-architect, development-team/frontend-developer y development/clean-code (claude-code-templates)": "REEMPLAZADOS en la 3.8.0 por un agente y una skill propios del kit con el mismo nombre: el paso de externos se omite con --yes, y entonces 8 archivos del kit citaban un database-architect que no existía. Los propios funcionan sin red, en Pi y con las reglas del kit; instalar el externo pisaría el archivo del kit.",
     "ruvnet/claude-flow (Ruflo)": "RETIRADO en la versión 3 (antes era el modo 'enjambre híbrido'). No es estándar: trae su propio runtime, servidores MCP (claude-flow, ruv-swarm, flow-nexus), decenas de archivos en .claude/ y hooks que se ejecutan en cada sesión, y su `init --force` es dueño del settings.json del proyecto. La coordinación nativa de Claude Code (tool Agent, worktrees, memoria de agente) cubre lo que usábamos. El instalador ya no lo ejecuta, retira sus entradas de settings.json en --update y avisa de los restos que encuentre, sin borrarlos.",
     "obra/superpowers (plugin completo)": "DESTILADO (ver distilled); NO instalar el plugin entero: su hook SessionStart inyecta un bloque grande en cada sesión y su registro ('your human partner', tono '<EXTREMELY_IMPORTANT>') choca con nuestro estilo sobrio en español; sus skills están acopladas por cross-refs internas. Destilamos los patrones, no los enlaces.",
     "Hainrixz/cyber-neo (skill completa)": "DESTILADO (ver distilled); NO instalar la skill entera: solapa con ship-gate, escribe el reporte en ~/Desktop y trae branding de comunidad. Aprovechamos su knowledge base (CWE/OWASP/secretos/CI-CD), no su orquestación ni references largos por lenguaje.",

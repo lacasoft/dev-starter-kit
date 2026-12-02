@@ -125,4 +125,4 @@ El mapeo CWE → categoría es el oficial de OWASP (top10.owasp.org/2025). "—"
 
 ## Integración con otros agentes
 - Asesora a `coder` en implementación segura y a `database-architect` en cifrado/acceso a datos.
-- Aporta a `reviewer` la dimensión de seguridad profunda; coordina con la skill `senior-security` y el agente `code-reviewer` que instala el kit.
+- Aporta a `reviewer` la dimensión de seguridad profunda; coordina con la skill `owasp-review`.

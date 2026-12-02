@@ -4,6 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/) y [SemVer](htt
 
 ## [No publicado]
 
+## [3.8.0] - 2026-12-02
+
+### Notas de actualización
+- `npx -y github:lacasoft/dev-starter-kit#v3.8.0 --update --yes`. Si instalaste los externos `database-architect`, `frontend-developer` o `clean-code` de claude-code-templates, el kit ahora trae los suyos con el mismo nombre: `--update` respeta tus archivos editados y deja la versión del kit como `.kit-new` para que elijas.
+- En proyectos web, la skill `modern-web-guidance` propone instalar una vez `modern-web-guidance@1.0.2` como dependencia de desarrollo.
+
+### Added
+- **Reglas de la base para aplicaciones con interfaz** (secciones 10 a 23): layout compartido, formularios y validación, inicio de sesión y permisos, listados y paginación, consulta y edición, accesibilidad, navegación, integridad, reintentos y concurrencia, API, auditoría, cookies y sesiones, configuración, secretos y CSRF.
+- **Sección 24 de la base, costos y consumo**: topes de tokens y de razonamiento, historial mínimo, modelo económico para tareas simples, caché de prompts y de respuestas, lotes, límites diarios por usuario y plan gratuito real, CAPTCHA en registros con recursos de costo, límites en rutas caras, bots, tiempo máximo por función, sin funciones que se disparen solas, webhooks en lugar de *polling*, estáticos, imágenes comprimidas, enlaces que caducan, limpieza de temporales y de logs, entornos de prueba apagados, claves por proyecto y restringidas, topes, alertas e interruptor de gasto, y costo por usuario.
+- **Reglas comunes de backend ampliadas** sin cambiar las existentes: mismas reglas desde API, jobs, workers e integraciones; validación de encabezados y archivos; orden estable al paginar; acceso por registro, pertenencia al tenant y límites de tamaño; webhooks auténticos y fuera de orden; jobs y mensajes reprocesables; UTC, zona IANA e importes con moneda; límites de concurrencia, lotes y caché por tenant; y las secciones *Despliegues y recuperación*, *Ciclo de vida de los datos* y *Verificación antes de entregar*.
+- **Agentes `database-architect` y `frontend-developer`, y skill `clean-code`, propios del kit.** Antes venían de claude-code-templates en un paso que `--yes` omite, y 8 archivos del kit citaban un `database-architect` que no existía. Las citas a externos que repetían un agente del kit (`code-reviewer`, `test-engineer`, `ui-ux-designer`, `senior-security`) ahora apuntan a `reviewer`, `tester`, `ui-designer`/`ux-researcher` y `owasp-review`.
+- **Skill `modern-web-guidance`**: antes de escribir HTML, CSS o JS del cliente consulta las guías de Google Chrome sobre la plataforma web actual (Apache-2.0), con la versión fijada en 1.0.2 y la telemetría apagada (`DISABLE_TELEMETRY=1`), que por defecto envía a Google las consultas del agente. La regla común de frontend pide usarla.
+
+### Fixed
+- **El hook `pre-bash` no confirmaba comandos con variables delante.** `FOO=1 npx paquete` o `FOO=1 npm install paquete` pasaban sin la confirmación de código de terceros. Ahora se revisan igual que sin la variable, también en Pi.
+
 ## [3.7.0] - 2026-11-18
 
 ### Notas de actualización

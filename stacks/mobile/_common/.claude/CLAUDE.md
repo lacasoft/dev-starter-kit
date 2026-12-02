@@ -23,4 +23,4 @@
 - Versionado y releases por tienda (App Store / Play). OTA updates con cuidado de compatibilidad de esquema/estado y rollback.
 
 ## Agentes/skills recomendados (los instala el kit)
-Agentes: `frontend-developer`, `ui-ux-designer`. Skills: `frontend-design`, `ui-design-system`, `clean-code`.
+Agentes: `frontend-developer`, `ui-designer`, `ux-researcher`. Skills: `clean-code`.

@@ -64,7 +64,7 @@ Antes de decidir nada visual, identifica el **registro**, porque cambia los defa
 
 ## Integración con otros agentes
 - Delega la implementación de componentes y tokens en código a **frontend-developer**, entregándole tokens y specs como contrato.
-- Coordina con **ui-ux-designer** (externo) cuando el problema sea de UX, flujos o arquitectura de información más allá de lo visual; ese agente audita usabilidad y tú aterrizas la capa visual y de sistema.
+- Coordina con **ux-researcher** cuando el problema sea de UX, flujos o arquitectura de información más allá de lo visual; ese agente audita usabilidad y tú aterrizas la capa visual y de sistema.
 - Solicita a **reviewer** la verificación de consistencia, cumplimiento de tokens y accesibilidad antes de dar por cerrado el handoff.
 
 > Registro marca/producto, catálogo anti-slop y técnicas de interacción destilados de `pbakaus/impeccable` (Apache-2.0, deriva de `anthropics/frontend-design`) y `Leonxlnx/taste-skill` (MIT). Reescrito en español a nuestra profundidad.
