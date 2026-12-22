@@ -5,14 +5,20 @@ Referencia de la skill `project-context` cuando parte de un `design.md` del
 reescriba requisitos ni decisiones: el diseño se **traslada**, resumido y con la fuente a la vista.
 
 ## Cómo reconocer el documento
-- Front matter con `title`, `language` (`es` o `en`) y `updated`.
+- Front matter con `title`, `language` (`es` o `en`), `status` y `updated`. Un diseño cerrado
+  (`status: cerrado` o `closed`) lleva además `version` y `closed`.
 - Una marca `<!-- section:<id> -->` bajo cada título. Guíate por las marcas, no por los títulos
   (pueden estar en inglés o retocados). Ids: `requirements`, `out-of-scope`, `scale`,
   `api-data-model`, `architecture`, `decisions`, `failures`, `ai-review`.
 - Una sección que solo tiene `_⏳ Pendiente_` / `_⏳ Pending_` está vacía: no hay nada que trasladar.
-- Si la ruta está fuera del proyecto, Claude Code pedirá permiso para leerla (o arranca con
-  `claude --add-dir <carpeta del diseño>`). En Pi Agent no hace falta: la ruta se lee directo
-  (`/skill:project-context ../<carpeta del diseño>/design.md`).
+- Si el proyecto se instaló con `--design`, la carpeta del diseño ya es legible (está en
+  `permissions.additionalDirectories` de `.claude/settings.local.json`). Si no, Claude Code pedirá
+  permiso para leerla (o arranca con `claude --add-dir <carpeta del diseño>`). En Pi Agent no hace
+  falta: la ruta se lee directo (`/skill:project-context ../<carpeta del diseño>/design.md`).
+- **Diseño en borrador** (`status: borrador` o `draft`): se importa igual, pero cada supuesto,
+  pendiente ("por validar", "TBD") y hallazgo sin decidir va a **Pendiente de confirmar**, y la
+  línea de origen dice "borrador". Sugiere a la persona cerrarlo con `/design-close` en el
+  proyecto de diseño y reimportar.
 
 ## Mapeo a CLAUDE.project.md
 
@@ -35,15 +41,18 @@ reescriba requisitos ni decisiones: el diseño se **traslada**, resumido y con l
 | `decisions` (tecnologías elegidas) | **Stack tecnológico** | Como "decidido en el diseño"; versiones y herramientas reales salen del repo |
 | `architecture` / `decisions` (terceros, nube, región) | **Integraciones externas** y **Despliegue** | Lo que el diseño fije; lo demás, del repo |
 | supuestos `(supuesto)` sin confirmar | **Pendiente de confirmar** | Cada supuesto que condiciona la implementación |
+| supuestos `(supuesto aceptado)` | **Pendiente de confirmar** → "Riesgos aceptados en el diseño" | La persona los aceptó al cerrar: no se vuelven a preguntar, pero el código no los da por hechos |
 | `ai-review` | — | No se traslada: los hallazgos aceptados ya deberían estar en `decisions` o `failures`. Si hay alguno aceptado que no lo esté, señálalo |
 
 Al principio del archivo, una línea con la fuente:
 
 ```markdown
-> Diseño de origen: `<ruta>/design.md` (actualizado AAAA-MM-DD). Decisiones en `docs/adr/`.
+> Diseño de origen: `<ruta>/design.md` (v1.0, cerrado, actualizado AAAA-MM-DD). Decisiones en `docs/adr/`.
 ```
 
-Sirve para la próxima importación y para que cualquiera sepa de dónde salió el contenido.
+Versión y estado salen del front matter (`version`, `status`); si el diseño no tiene versión,
+omítela. Sirve para la próxima importación (el aviso de inicio de sesión compara versión y fecha
+para saber si hay que reimportar) y para que cualquiera sepa de dónde salió el contenido.
 
 ## ADRs desde las decisiones
 Por cada decisión de `decisions` que condicione el código (elegir almacenamiento, un patrón de
@@ -65,8 +74,9 @@ numeración de la skill `adr`:
   *Arquitectura*.
 
 ## Reimportar (el diseño cambió)
-- Compara el `updated` del diseño con el de la línea "Diseño de origen". Si no cambió, no hay
-  nada que hacer.
+- Compara la `version` y el `updated` del diseño con los de la línea "Diseño de origen". Si no
+  cambiaron, no hay nada que hacer. Si el proyecto se instaló con `--design`, el aviso de inicio
+  de sesión ya lo comprobó y lo dice.
 - Actualiza solo lo que vino del diseño; lo que el equipo escribió después en `CLAUDE.project.md`
   se respeta (regla general de la skill).
 - Un ADR `Aceptado` no se edita: si la decisión cambió, crea uno nuevo que lo **reemplace**

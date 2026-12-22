@@ -133,9 +133,13 @@ const BASH_DENY = [
   [/\bloop\.cjs\s+(?:approve|reject)\b/, "aprueba o rechaza el cierre del ciclo: lo decide la persona en su terminal, no el agente que hizo el trabajo"],
 ];
 
-// Archivos de entorno reales (.env, .env.local, .envrc…): los ejemplos (.example, .sample,
-// .template) documentan las variables sin valores y sí se pueden leer. Misma regla que pre-read.
-const isRealEnvFile = (p) => /^\.env(rc|\..+)?$/.test(path.basename(p)) && !/\.(example|sample|template)$/.test(p);
+// Archivos de entorno, en tres grupos:
+//  - de la persona (.env, .env.production, .envrc…): el agente no los lee, no los edita ni los crea;
+//  - locales (.env.local, .env.development.local…): son del agente. Los crea, los edita, los lee y
+//    los usa para correr y probar. Están en .gitignore y nunca se suben;
+//  - ejemplos (.example, .sample, .template): documentan las variables sin valores, versionados.
+const isLocalEnvFile = (p) => /^\.env(\.[\w-]+)?\.local$/.test(path.basename(p));
+const isRealEnvFile = (p) => /^\.env(rc|\..+)?$/.test(path.basename(p)) && !/\.(example|sample|template)$/.test(p) && !isLocalEnvFile(p);
 // Comandos que vuelcan o cargan el contenido de un archivo. Leer un .env real desde la shell
 // esquivaría el hook pre-read: `grep DB_PASSWORD .env` devolvía el secreto al modelo.
 const ENV_READERS = new Set(["cat", "tac", "nl", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "awk", "gawk", "sed", "cut", "sort", "uniq", "strings", "xxd", "od", "hexdump", "base64", "bat", "batcat", "source", ".", "diff", "comm", "paste", "jq", "yq"]);
@@ -150,6 +154,40 @@ function readsRealEnv(cmd) {
       const file = words[i].replace(/^<+/, "").replace(/^['"]|['"]$/g, "");
       if (file && isRealEnvFile(file) && (reader || redir)) return file;
     }
+  }
+  return null;
+}
+
+// Escribir sobre un .env de la persona desde la shell (redirección, tee, cp/mv, sed -i, touch, rm)
+// esquivaría el hook pre-edit. Las variables del agente van en .env.local.
+const ENV_WRITERS = new Set(["cp", "mv", "install", "ln", "touch", "truncate", "rm", "tee"]);
+function writesRealEnv(cmd) {
+  for (const segment of cmd.split(/&&|\|\||;|\||\n/)) {
+    for (const m of segment.matchAll(/(?:^|[^<>&\d])>{1,2}\s*([^\s;&|<>]+)/g)) {
+      const file = m[1].replace(/^['"]|['"]$/g, "");
+      if (isRealEnvFile(file)) return file;
+    }
+    const words = segment.trim().split(/\s+/).filter(Boolean);
+    while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
+    if (words[0] === "sudo") words.shift();
+    const args = words.slice(1).filter((w) => !w.startsWith("-")).map((w) => w.replace(/^['"]|['"]$/g, ""));
+    const inPlace = ["sed", "perl"].includes(words[0]) && words.some((w) => /^-i/.test(w) || /^-\w*i/.test(w));
+    if (ENV_WRITERS.has(words[0]) || inPlace) {
+      // cp/mv/install/ln escriben en el último argumento; el resto, en cualquiera.
+      const targets = ["cp", "mv", "install", "ln"].includes(words[0]) ? args.slice(-1) : args;
+      const hit = targets.find(isRealEnvFile);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+// Ningún archivo de entorno con valores se sube: ni el de la persona ni el local.
+function addsEnvToGit(cmd) {
+  for (const segment of cmd.split(/&&|\|\||;|\||\n/)) {
+    const words = segment.trim().split(/\s+/).filter(Boolean);
+    if (words[0] !== "git" || words[1] !== "add") continue;
+    const hit = words.slice(2).find((w) => isRealEnvFile(w) || isLocalEnvFile(w));
+    if (hit) return hit;
   }
   return null;
 }
@@ -190,6 +228,39 @@ function projectDefinitionIsEmpty(file) {
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#"));
   return contenido.length < 3;
+}
+
+// Diseño de origen que enlazó `install.js --design`: ruta en el manifiesto, estado en su front matter.
+// `newer` dice qué cambió respecto de la línea "Diseño de origen" de CLAUDE.project.md.
+function linkedDesign() {
+  let rel;
+  try {
+    rel = JSON.parse(fs.readFileSync(path.join(ROOT, ".claude", ".kit-manifest.json"), "utf8")).design;
+  } catch (_) {
+    return null;
+  }
+  if (!rel) return null;
+  const abs = path.resolve(ROOT, rel);
+  let txt;
+  try {
+    txt = fs.readFileSync(abs, "utf8");
+  } catch (_) {
+    return { rel, abs, missing: true };
+  }
+  const fm = (k) => ((txt.match(/^---\n([\s\S]*?)\n---/) || [])[1] || "").match(new RegExp(`^${k}:\\s*"?(.*?)"?\\s*$`, "m"))?.[1] || "";
+  const closed = /^(cerrado|closed|vigente|aprobado|approved|final)$/i.test(fm("status"));
+  const version = fm("version");
+  const updated = fm("updated");
+  const estado = closed ? `cerrado${version ? ` v${version}` : ""}` : fm("status") || "sin estado";
+  let newer = null;
+  try {
+    const origen = (fs.readFileSync(path.join(ROOT, "CLAUDE.project.md"), "utf8").match(/Diseño de origen:[^\n]*/) || [])[0] || "";
+    const fecha = (origen.match(/(\d{4}-\d{2}-\d{2})/) || [])[1];
+    const ver = (origen.match(/\bv(\d+\.\d+)/) || [])[1];
+    if (version && ver && version !== ver) newer = `v${ver} → v${version}`;
+    else if (updated && fecha && updated > fecha) newer = `${fecha} → ${updated}`;
+  } catch (_) {}
+  return { rel, abs, closed, estado, newer };
 }
 
 // *.kit-new pendientes bajo .claude/ (acotado: esto corre al abrir cada sesión).
@@ -257,8 +328,16 @@ switch (action) {
     const env = readsRealEnv(cmd);
     if (env) {
       denyPreTool(
-        `Lectura bloqueada: el comando lee ${env}, que puede contener secretos reales. Usa .env.example para conocer las variables (solo nombres); si necesitas un valor concreto, pídeselo a la persona.`
+        `Lectura bloqueada: el comando lee ${env}, que es de la persona. Usa .env.example para conocer las variables y .env.local para las tuyas: ese sí lo puedes leer, editar y usar.`
       );
+    }
+    const envWrite = writesRealEnv(cmd);
+    if (envWrite) {
+      denyPreTool(`${envWrite} es de la persona: no se escribe, no se crea ni se borra. Pon tus variables en .env.local (p. ej. cp .env.example .env.local), que está en .gitignore y sí es tuyo.`);
+    }
+    const envAdd = addsEnvToGit(cmd);
+    if (envAdd) {
+      denyPreTool(`${envAdd} no se sube al repositorio: tiene valores reales. Versiona solo .env.example con los nombres de las variables.`);
     }
 
     // ...y meter código de terceros nuevo se confirma con la persona.
@@ -294,7 +373,13 @@ switch (action) {
     if (toolInput.content) parts.push(toolInput.content);
     if (toolInput.new_string) parts.push(toolInput.new_string);
     if (Array.isArray(toolInput.edits)) for (const e of toolInput.edits) if (e && e.new_string) parts.push(e.new_string);
-    const hit = scanSecrets(parts.join("\n"));
+    // .env de la persona: no se edita. .env.local es el lugar de las claves reales del agente: el
+    // escáner de secretos no aplica ahí (no se versiona).
+    if (isRealEnvFile(file)) {
+      denyPreTool(`${path.basename(file)} es de la persona: no se edita ni se crea. Pon tus variables en .env.local (o .env.<entorno>.local), que está en .gitignore y es tuyo: créalo, edítalo y úsalo.`);
+    }
+    const localEnv = isLocalEnvFile(file);
+    const hit = localEnv ? null : scanSecrets(parts.join("\n"));
     if (hit) {
       // Bloquea Y el modelo recibe el motivo (no un aviso invisible).
       denyPreTool(
@@ -304,21 +389,23 @@ switch (action) {
     if (/(^|\/)\.claude\/loop\/state\.json$/.test(file)) {
       denyPreTool("El estado del ciclo (.claude/loop/state.json) solo lo escribe loop.cjs: ni el verificador ni el contador de turnos se editan a mano. Usa `node .claude/helpers/loop.cjs status` o `stop`.");
     }
-    if (/(^|\/)\.env(\.|$)/.test(file)) {
-      addContext(`Editando un archivo de entorno (${file}): no versiones secretos reales; usa .env.example con placeholders.`);
+    if (localEnv) {
+      addContext(`${path.basename(file)} es tu archivo local: úsalo para correr y probar. Está en .gitignore y nunca se sube; no copies sus valores a archivos versionados. Si agregas una variable nueva, agrega su nombre (sin valor) a .env.example.`);
+    } else if (/(^|\/)\.env\./.test(file)) {
+      addContext(`Editando ${path.basename(file)}: solo nombres y placeholders, nunca valores reales (esos van en .env.local).`);
     }
     break;
   }
 
   case "pre-read": {
-    // Archivos de entorno reales: nunca se leen. Los ejemplos sí, porque son la documentación
+    // Archivos de entorno de la persona: nunca se leen. Los locales (.env.local) son del agente y los ejemplos sí, porque son la documentación
     // versionada de las variables (y la skill project-context los necesita). Va en un hook y no
     // en permissions.deny porque las reglas de permisos no admiten excepciones: Read(./.env.*)
     // bloqueaba también .env.example.
     const base = path.basename(toolInput.file_path || "");
     if (isRealEnvFile(toolInput.file_path || "")) {
       denyPreTool(
-        `Lectura bloqueada: ${base} puede contener secretos reales. Usa .env.example para conocer las variables (solo nombres); si necesitas un valor concreto, pídeselo a la persona.`
+        `Lectura bloqueada: ${base} es de la persona. Usa .env.example para conocer las variables y .env.local para las tuyas: ese sí lo puedes leer, editar y usar.`
       );
     }
     break;
@@ -349,8 +436,22 @@ switch (action) {
     const avisos = [];
     // Dentro de Pi Agent (que marca a sus procesos con PI_CODING_AGENT=true) las skills son /skill:<nombre>.
     const skill = (n) => (process.env.PI_CODING_AGENT === "true" ? `/skill:${n}` : `/${n}`);
-    if (projectDefinitionIsEmpty(path.join(ROOT, "CLAUDE.project.md"))) {
+    const vacio = projectDefinitionIsEmpty(path.join(ROOT, "CLAUDE.project.md"));
+    const design = linkedDesign();
+    if (design && design.missing) {
+      avisos.push(`El diseño de origen (${design.rel}) no está en esa ruta: si se movió, reinstala con --design <ruta nueva>.`);
+    }
+    if (design && !design.missing && vacio) {
+      // El proyecto nace de un diseño (system-design-kit, /start-project): importarlo es lo primero.
+      avisos.push(
+        `Este proyecto nace del diseño ${design.abs} (${design.estado}). Antes de cualquier otra tarea, y sin esperar a que te lo pidan, ` +
+          `corre ${skill("project-context")} ${design.abs}: lleva requisitos, límites y fallas a CLAUDE.project.md y crea un ADR por decisión. ` +
+          `Ya tienes acceso de lectura a esa carpeta.${design.closed ? "" : " El diseño sigue en borrador: lo que tenga abierto va a Pendiente de confirmar."}`
+      );
+    } else if (vacio) {
       avisos.push(`CLAUDE.project.md falta o sigue siendo la plantilla: sin él solo conoces reglas genéricas. Propón correr ${skill("project-context")} para rellenarlo con el contexto real del repo.`);
+    } else if (design && !design.missing && design.newer) {
+      avisos.push(`El diseño de origen cambió desde la última importación (${design.newer}). Propón reimportarlo con ${skill("project-context")} ${design.abs}: actualiza solo lo que vino del diseño.`);
     }
     const pendientes = findKitNew(path.join(ROOT, ".claude"));
     if (pendientes.length) {

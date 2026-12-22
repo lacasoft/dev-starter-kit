@@ -27,11 +27,16 @@ const bashDecision = (command) => {
   const { out } = run("pre-bash", { tool_input: { command } });
   return out.trim() ? JSON.parse(out).hookSpecificOutput.permissionDecision : null;
 };
-for (const c of ["cat .env", "grep -E '^DB_PASSWORD=' .env", "head -n1 config/.env.local", "source .env && npm start", ". ./.env", "while read l; do echo $l; done < .env", "sed -n 1p .env.production", "DEBUG=1 cat .envrc"]) {
+for (const c of ["cat .env", "grep -E '^DB_PASSWORD=' .env", "head -n1 config/.env", "source .env && npm start", ". ./.env", "while read l; do echo $l; done < .env", "sed -n 1p .env.production", "DEBUG=1 cat .envrc"]) {
   test(`pre-bash DENIEGA leer un .env real: ${c}`, () => assert.equal(bashDecision(c), "deny"));
 }
-for (const c of ["cat .env.example", "cp .env.example .env", "grep X src/.env.sample", "docker compose --env-file .env up", "echo .env >> .gitignore"]) {
+for (const c of ["cat .env.example", "cp .env.example .env.local", "grep X src/.env.sample", "docker compose --env-file .env up", "echo .env >> .gitignore",
+  "cat .env.local", "source .env.local && npm start", "echo 'API_KEY=x' >> .env.local", "sed -i 's/a/b/' .env.development.local", "node --env-file=.env.local app.js", "npm run dev 2>/dev/null"]) {
   test(`pre-bash PERMITE: ${c}`, () => assert.equal(bashDecision(c), null));
+}
+// ---- pre-bash: .env es de la persona; .env.local, del agente ----
+for (const c of ["cp .env.example .env", "echo 'A=1' > .env", "printf x>>.env", "echo A | tee -a .env", "sed -i 's/a/b/' .env", "mv /tmp/x .env.production", "touch .env", "rm .env", "git add .env.local", "git add -f .env"]) {
+  test(`pre-bash DENIEGA escribir o subir un .env: ${c}`, () => assert.equal(bashDecision(c), "deny"));
 }
 
 // ---- pre-bash: guards destructivos ----
@@ -141,8 +146,23 @@ test("ALLOWLIST: placeholder no se bloquea", () => {
 test("ALLOWLIST: clave de test de Stripe no se bloquea", () => {
   assert.equal(decision({ tool_input: { content: 'key = "' + "sk_" + "test_" + "abcdefghijklmnopqrstuvwx" + '"' } }), null);
 });
-test(".env emite additionalContext sin bloquear", () => {
+test(".env de la persona: editarlo se deniega y apunta a .env.local", () => {
   const d = decision({ tool_input: { file_path: ".env", content: "FOO=bar" } });
+  assert.equal(d.permissionDecision, "deny");
+  assert.match(d.permissionDecisionReason, /\.env\.local/);
+  assert.equal(decision({ tool_input: { file_path: "apps/api/.env.production", content: "FOO=bar" } }).permissionDecision, "deny");
+});
+test(".env.local es del agente: se edita, con claves reales, y recuerda que no se sube", () => {
+  const clave = "sk-ant-" + "a".repeat(48);
+  for (const f of [".env.local", "apps/web/.env.development.local"]) {
+    const d = decision({ tool_input: { file_path: f, content: `ANTHROPIC_API_KEY=${clave}` } });
+    assert.ok(d && !d.permissionDecision, f);
+    assert.match(d.additionalContext, /nunca se sube/);
+  }
+  assert.equal(decision({ tool_input: { file_path: "src/config.ts", content: `const k = "${clave}"` } }).permissionDecision, "deny", "fuera de .env.local el escáner sigue");
+});
+test(".env.example: placeholders, sin bloquear", () => {
+  const d = decision({ tool_input: { file_path: ".env.example", content: "FOO=" } });
   assert.ok(d && d.additionalContext && !d.permissionDecision);
 });
 
@@ -206,9 +226,29 @@ function lectura(file) {
   const { out } = run("pre-read", { tool_input: { file_path: file } });
   return out.trim() ? JSON.parse(out).hookSpecificOutput.permissionDecision : null;
 }
-for (const f of [".env", ".env.production", ".env.prod", "/repo/apps/api/.env.local", ".envrc"]) {
+for (const f of [".env", ".env.production", ".env.prod", "/repo/apps/api/.env", ".envrc"]) {
   test(`pre-read DENIEGA ${f}`, () => assert.equal(lectura(f), "deny"));
 }
-for (const f of [".env.example", "/repo/.env.sample", ".env.template", "src/env.ts", "environment.md"]) {
+for (const f of [".env.example", "/repo/.env.sample", ".env.template", "src/env.ts", "environment.md", ".env.local", "/repo/apps/api/.env.development.local"]) {
   test(`pre-read PERMITE ${f}`, () => assert.equal(lectura(f), null));
 }
+
+// ---- session-start: proyecto que nace de un diseño (install.js --design) ----
+const DISENO = (fm) => `---\ntitle: "X"\nlanguage: es\n${fm}\n---\n\n## Requisitos\n<!-- section:requirements -->\n- algo\n`;
+const MANIFIESTO = JSON.stringify({ design: "diseno/design.md" });
+test("session-start: con diseño enlazado y CLAUDE.project.md vacío, importarlo es lo primero", () => {
+  const out = sessionStart({ ".claude/.kit-manifest.json": MANIFIESTO, "diseno/design.md": DISENO("status: cerrado\nversion: 1.0\nupdated: 2026-12-20") }).out;
+  assert.match(out, /nace del diseño \S+diseno\/design\.md \(cerrado v1\.0\)/);
+  assert.match(out, /sin esperar a que te lo pidan/);
+  assert.doesNotMatch(out, /borrador/);
+});
+test("session-start: un diseño en borrador se importa avisando que lo abierto va a pendientes", () =>
+  assert.match(sessionStart({ ".claude/.kit-manifest.json": MANIFIESTO, "diseno/design.md": DISENO("status: borrador") }).out, /sigue en borrador/));
+test("session-start: si el diseño cambió desde la importación, propone reimportarlo", () => {
+  const importado = "# P\n\n> Diseño de origen: `../d/design.md` (v1.0, cerrado, actualizado 2026-12-01). Decisiones en `docs/adr/`.\n\nUno\nDos\nTres\n";
+  const files = (fm) => ({ ".claude/.kit-manifest.json": MANIFIESTO, "diseno/design.md": DISENO(fm), "CLAUDE.project.md": importado });
+  assert.match(sessionStart(files("status: cerrado\nversion: 1.1\nupdated: 2026-12-10")).out, /cambió desde la última importación \(v1\.0 → v1\.1\)/);
+  assert.equal(sessionStart(files("status: cerrado\nversion: 1.0\nupdated: 2026-12-01")).out, "", "sin cambios, nada que decir");
+});
+test("session-start: si el diseño enlazado ya no está, lo dice", () =>
+  assert.match(sessionStart({ ".claude/.kit-manifest.json": MANIFIESTO }).out, /no está en esa ruta/));
