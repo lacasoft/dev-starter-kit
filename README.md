@@ -35,7 +35,7 @@ Dentro de **cualquier proyecto** (nuevo o heredado), sin clonar nada:
 ```bash
 npx -y github:lacasoft/dev-starter-kit              # interactivo
 npx -y github:lacasoft/dev-starter-kit --yes --all  # desatendido (todo)
-npx -y github:lacasoft/dev-starter-kit#v3.8.0       # fijar una versión (recomendado)
+npx -y github:lacasoft/dev-starter-kit#v3.9.0       # fijar una versión (recomendado)
 ```
 
 Toma siempre la última versión de `master` (o el tag indicado). Repo **público (MIT)**.
@@ -48,7 +48,7 @@ node /ruta/al/kit/install.js
 
 Flags: `--stack backend/nestjs` (fuerza stack; en monorepo, uno por carpeta: `--stack backend/nestjs:apps/api,frontend/nextjs:apps/web`) · `--yes` (no interactivo, conservador) ·
 `--all` (acepta TODO: externos + deps; combínalo con `--yes` para desatendido total) ·
-`--no-external` · `--pi` (añade la capa para [Pi Agent](#también-con-pi-agent)) · `--local` (no sube la configuración del kit al repo; ver abajo) · `--update`/`--force` (trae la última capa base sin pisar lo que hayas editado) · `--dry-run` (simula) · `--help`.
+`--no-external` · `--design <ruta>` (enlaza el `design.md` del que nace el proyecto; ver [Desde un diseño](#desde-un-diseño-system-design-kit)) · `--pi` (añade la capa para [Pi Agent](#también-con-pi-agent)) · `--local` (no sube la configuración del kit al repo; ver abajo) · `--update`/`--force` (trae la última capa base sin pisar lo que hayas editado) · `--dry-run` (simula) · `--help`.
 `--no-flow` se sigue aceptando para no romper scripts, pero ya no hace nada.
 
 El instalador:
@@ -153,8 +153,26 @@ aviso que lo sugiere.
 
 ### Desde un diseño (system-design-kit)
 
-Si diseñaste el sistema con [system-design-kit](https://github.com/lacasoft/system-design-kit),
-no reescribas nada: en el proyecto de código, pasa la ruta del diseño.
+Si diseñaste el sistema con [system-design-kit](https://github.com/lacasoft/system-design-kit)
+(1.7 o superior), no hay pasos intermedios: con el diseño cerrado, `/start-project` crea la carpeta
+del proyecto e instala este kit con `--design`:
+
+```bash
+npx -y github:lacasoft/dev-starter-kit#v3.9.0 --stack backend/nestjs --design ../acortador-urls/design.md --yes
+```
+
+`--design`:
+- guarda la ruta del diseño en el manifiesto (relativa; `--update` la recuerda);
+- da a Claude Code acceso de lectura a la carpeta del diseño en `.claude/settings.local.json`
+  (`permissions.additionalDirectories`), sin `--add-dir`. Ese archivo es personal y queda en `.gitignore`;
+- hace que la **primera sesión** importe el diseño con `/project-context` antes que cualquier otra
+  tarea, sin que lo pidas;
+- en sesiones siguientes, si el diseño se reabrió y se volvió a cerrar (otra versión u otra fecha),
+  avisa que hay que reimportarlo.
+
+Un diseño en borrador se importa igual, pero lo abierto va a *Pendiente de confirmar*.
+
+Sin `--design` (proyecto que ya tenía el kit), el camino manual sigue igual:
 
 ```bash
 claude --add-dir ../acortador-urls      # para que pueda leer la carpeta del diseño
@@ -173,7 +191,7 @@ En Pi Agent (instalado con `--pi`) no hace falta `--add-dir`: `/skill:project-co
 | Flujos críticos | *Testing → Tests de recuperación*: uno por cada paso con efecto desconocido o con recuperación, como lista para `tdd` |
 | Contextos y propiedad (system-design-kit ≥ 1.5) | *Modelo / dominio*, y un módulo por contexto si el repo todavía no tiene estructura |
 | Decisiones clave y tradeoffs | **Un ADR por decisión** en `docs/adr/`, con la plantilla de la skill `adr` |
-| Supuestos sin confirmar | *Pendiente de confirmar* |
+| Supuestos sin confirmar, y los aceptados como riesgo al cerrar (system-design-kit ≥ 1.7) | *Pendiente de confirmar* |
 
 Los límites llegan como **intención**: el diseño los nombra, pero nada los comprueba todavía. La skill
 `architecture-tests` los convierte en reglas del lint o de los tests que fallan si alguien los cruza
@@ -216,7 +234,7 @@ un comando que toque el sistema, hay que validar que sea seguro. No es solo una 
 
 | Nivel | Qué cubre | Ejemplos |
 | --- | --- | --- |
-| `deny` | Destructivo, irreversible o fuera del proyecto | `curl … \| sh` · `sudo` · `npm i -g` · `npm publish` · escribir en `/etc`, `/usr` · `dd of=/dev/…` · `chmod 777` · leer `~/.ssh` · leer un `.env` real (`cat`, `grep`, `source`…) · `--no-verify` |
+| `deny` | Destructivo, irreversible o fuera del proyecto | `curl … \| sh` · `sudo` · `npm i -g` · `npm publish` · escribir en `/etc`, `/usr` · `dd of=/dev/…` · `chmod 777` · leer `~/.ssh` · leer o escribir el `.env` de la persona (`cat`, `source`, `>`, `cp`…) · `git add` de un `.env` · `--no-verify` |
 | `ask` | Mete código de terceros nuevo → lo confirma la persona | `npm install <pkg>` · `pip install <pkg>` · `npx`/`pnpm dlx`/`yarn dlx`/`bunx`/`uvx`/`pipx run` · `claude mcp add` · `claude-code-templates --agent/--skill` |
 | libre | No añade superficie de ataque | `npm ci` · `npm install` (del lockfile) · `pip install -r requirements.txt` · `npx --no-install` |
 
@@ -227,10 +245,15 @@ Como defensa en profundidad, `settings.json` deniega además `sudo`, `publish`, 
 de `~/.ssh` y `~/.aws` por permisos, para el caso de que los hooks estén desactivados.
 En [Pi Agent](#también-con-pi-agent), con `--pi`, la extensión del kit aplica estas mismas reglas.
 
-Los archivos `.env` reales (también `.env.production`, `.env.local`, `.envrc`, en cualquier carpeta)
-no se leen: lo impide el hook `pre-read`, y `pre-bash` si se intenta desde la shell (`cat`, `grep`,
-`head`, `sed`, `source`, una redirección `<`…). Los ejemplos (`.env.example`, `.env.sample`,
-`.env.template`) sí, porque documentan las variables sin valores.
+**Archivos de entorno, en tres grupos** (en cualquier carpeta):
+
+| Archivo | Quién | Qué puede hacer el agente |
+|---|---|---|
+| `.env`, `.env.development`, `.env.production`, `.env.staging`, `.env.test`, `.envrc` | La persona | Nada: ni leer, ni editar, ni crear, ni borrar. Lo impiden los hooks `pre-read` y `pre-edit`, y `pre-bash` desde la shell (`cat`, `source`, `>`, `tee`, `cp`, `sed -i`…) |
+| `.env.local`, `.env.<entorno>.local` | El agente | Todo: crearlo, editarlo (con claves reales; el escáner de secretos no aplica ahí), leerlo y usarlo para correr y probar. Está en `.gitignore` |
+| `.env.example`, `.env.sample`, `.env.template` | El repo | Leer y editar, solo con nombres y placeholders. Van versionados |
+
+Ningún archivo con valores se sube: `git add` de un `.env` o un `.env.local` se deniega.
 
 **Regla para cualquier externo** (§6.1.7): nada de pago, que exija API key o cuenta de un tercero,
 o con licencia propietaria o modificada.
@@ -300,8 +323,8 @@ modelos de varios proveedores, también locales. Con `--pi`, el kit añade una c
 las mismas skills, reglas y helpers: no hay una segunda copia que mantener.
 
 ```bash
-npx -y github:lacasoft/dev-starter-kit#v3.8.0 --pi                    # proyecto nuevo
-npx -y github:lacasoft/dev-starter-kit#v3.8.0 --update --pi --yes     # proyecto que ya usa el kit
+npx -y github:lacasoft/dev-starter-kit#v3.9.0 --pi                    # proyecto nuevo
+npx -y github:lacasoft/dev-starter-kit#v3.9.0 --update --pi --yes     # proyecto que ya usa el kit
 ```
 
 **Requisitos:** Pi 1.4.0 o superior (paquete `@earendil-works/pi-coding-agent`, pide Node.js 22.19+),
@@ -440,7 +463,7 @@ recibir la copia vieja. La solución buena es la misma que exige la baseline §6
 versión** — y de paso hace la instalación reproducible:
 
 ```bash
-npx -y github:lacasoft/dev-starter-kit#v3.8.0 --update --yes    # por tag
+npx -y github:lacasoft/dev-starter-kit#v3.9.0 --update --yes    # por tag
 npx -y github:lacasoft/dev-starter-kit#<commit> --update --yes  # por commit (el SHA del tag)
 ```
 
@@ -462,4 +485,4 @@ Repo **público (MIT)** distribuido por `npx github:` → la rama **`master` deb
   (dry-run) y en un monorepo multi-stack, en cada PR, más un job que prueba la capa de Pi dentro de Pi 1.4.0. La lista sale de `scripts/stacks.cjs`, que la deriva de `install.js`.
 - **Cómo añadir** agentes, skills, stacks o externos: ver [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Versionado**: SemVer en `package.json` + `CHANGELOG.md`, con tag anotado por versión
-  (`v3.5.0`). Instala siempre pineando (`#v3.8.0`): es reproducible y evita la cache de npx.
+  (`v3.5.0`). Instala siempre pineando (`#v3.9.0`): es reproducible y evita la cache de npx.
