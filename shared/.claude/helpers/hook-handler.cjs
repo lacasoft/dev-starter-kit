@@ -392,7 +392,7 @@ switch (action) {
     if (localEnv) {
       addContext(`${path.basename(file)} es tu archivo local: úsalo para correr y probar. Está en .gitignore y nunca se sube; no copies sus valores a archivos versionados. Si agregas una variable nueva, agrega su nombre (sin valor) a .env.example.`);
     } else if (/(^|\/)\.env\./.test(file)) {
-      addContext(`Editando ${path.basename(file)}: solo nombres y placeholders, nunca valores reales (esos van en .env.local).`);
+      addContext(`Editando un archivo de entorno de ejemplo (${path.basename(file)}): solo nombres y placeholders, nunca valores reales (esos van en .env.local).`);
     }
     break;
   }
