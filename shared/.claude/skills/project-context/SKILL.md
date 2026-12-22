@@ -19,6 +19,8 @@ Las rutas que nombra esta skill (`CLAUDE.project.md`, `docs/adr/`, `.claude/…`
 ## 0. Si partes de un diseño (design.md)
 Si el argumento es una ruta a un `design.md` del **system-design-kit** (front matter con `language` y marcas `<!-- section:<id> -->`), ese documento es la fuente de **lo que el repo no puede decir**: visión, requisitos, escala, decisiones y fallas. La persona ya lo pensó y lo decidió; tu trabajo es trasladarlo sin reescribirlo ni reinterpretarlo. Lo derivable del repo (stack real, comandos, estructura) sigue saliendo de los pasos 1-3: el diseño no sustituye al código.
 
+Si el proyecto se instaló con `--design` (lo hace `/start-project` del system-design-kit), el aviso de inicio de sesión ya da la ruta y pide importarlo antes que cualquier otra tarea: hazlo sin esperar a que te lo pidan. Claude Code ya tiene acceso de lectura a la carpeta del diseño (`.claude/settings.local.json`).
+
 **Antes de escribir nada, lee [desde-design.md](desde-design.md)**, que está junto a este archivo (`.claude/skills/project-context/desde-design.md`). Su tabla dice a qué sección de `CLAUDE.project.md` va cada parte del diseño, incluida la ficha de responsabilidades, que se copia tal cual, y los flujos críticos, que se vuelven tests de recuperación. Sin esa tabla, no traslades nada.
 
 ## 1. Lee lo que hay

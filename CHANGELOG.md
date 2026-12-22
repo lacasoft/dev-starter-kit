@@ -4,6 +4,31 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/) y [SemVer](htt
 
 ## [No publicado]
 
+## [3.9.0] - 2026-12-22
+
+Del diseño al código sin pasos intermedios, `.env.local` para el agente y un kit que resuelve en vez de restringir.
+
+### Notas de actualización
+- `npx -y github:lacasoft/dev-starter-kit#v3.9.0 --update --yes`. `--update` retira los denies `Read(./.env.local)` y `Read(./.env.*.local)` y agrega `Edit(./.env…)`. Tus permisos propios se conservan.
+- `.gitignore` suma `.claude/settings.local.json`, que es personal y con `--design` guarda una ruta absoluta.
+- Para crear proyectos desde un diseño cerrado, system-design-kit 1.7 (`/start-project`).
+
+### Added
+- **`--design <ruta>`: el proyecto nace enlazado a su design.md.** Lo usa `/start-project` del system-design-kit.
+  - El manifiesto guarda la ruta relativa, y `--update` la recuerda.
+  - `.claude/settings.local.json` da a Claude Code acceso de lectura a la carpeta del diseño, sin `--add-dir`.
+  - La primera sesión importa el diseño con `/project-context` antes que cualquier otra tarea, sin que la persona lo pida.
+  - En sesiones siguientes, si el diseño cambió de versión o de fecha desde la importación, el aviso de inicio propone reimportarlo. Si el diseño ya no está en su ruta, también lo dice.
+  - Un archivo que no es un design.md del kit no instala nada. Un diseño en borrador se acepta con aviso, y lo abierto va a *Pendiente de confirmar*.
+- **Integraciones sin API, sin vetos.** La baseline (§1 y §20) trata como válidos el scraping, la automatización de navegador, las APIs no documentadas y la ingeniería inversa, y pide entregarlos completos: antibloqueo (rotación de IP y proxies, sesiones y huellas realistas, ritmo por destino, CAPTCHA por servicio externo, reintentos con espera) y fragilidad diseñada (detección de cambios de estructura, validación y fecha del dato, degradación, alertas por bloqueo). El riesgo legal lo decide la persona; no es una condición.
+- `project-context` anota versión y estado del diseño en la línea "Diseño de origen", lleva los supuestos aceptados al cerrar a *Riesgos aceptados en el diseño* y, con un diseño en borrador, manda lo abierto a *Pendiente de confirmar*.
+
+### Changed
+- **`.env.local` es del agente.** Lo crea, lo edita (con claves reales: el escáner de secretos no aplica ahí), lo lee y lo usa, también `.env.<entorno>.local`. Sigue en `.gitignore`.
+- **`.env` es de la persona,** igual que `.env.development`, `.env.production`, `.env.staging`, `.env.test` y `.envrc`. Antes solo se bloqueaba su lectura. Ahora tampoco se edita, crea ni borra: ni con las herramientas de archivos ni desde la shell (`>`, `tee`, `cp`, `mv`, `sed -i`, `touch`, `rm`). `cp .env.example .env` se deniega y sugiere `.env.local`.
+- `git add` de un `.env` o un `.env.local` se deniega: ningún archivo con valores se sube.
+- `security-engineer`: la prohibición de backdoors y bypass de autenticación se acota al sistema propio y deja de mencionar la "evasión de detección", que se leía como un veto al antibloqueo hacia terceros.
+
 ## [3.8.0] - 2026-12-02
 
 ### Notas de actualización

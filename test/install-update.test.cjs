@@ -429,6 +429,19 @@ test("--update retira Read(./.env.*), que bloqueaba .env.example, y conserva tus
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("--update retira los denies de .env.local (ahora es del agente) y protege la edición de .env", () => {
+  const dir = proyecto();
+  const sp = path.join(dir, ".claude", "settings.json");
+  const s = leerJSON(sp);
+  s.permissions.deny.push("Read(./.env.local)", "Read(./.env.*.local)");
+  fs.writeFileSync(sp, JSON.stringify(s, null, 2));
+  instalar(dir, ["--update"]);
+  const deny = leerJSON(sp).permissions.deny;
+  assert.ok(!deny.includes("Read(./.env.local)") && !deny.includes("Read(./.env.*.local)"));
+  assert.ok(deny.includes("Read(./.env)") && deny.includes("Edit(./.env)"));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("--update nunca toca la memoria ni CLAUDE.project.md", () => {
   const dir = proyecto();
   const mem = path.join(dir, ".claude", "memory", "notas.md");
@@ -583,4 +596,51 @@ test("--local reconoce /.claude o .claude sin barra como la misma línea", () =>
   assert.equal(gi.filter((l) => /^\/?\.claude\/?$/.test(l)).length, 1);
   assert.equal(gi.filter((l) => l === "CLAUDE.md").length, 1);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---- --design: el proyecto nace de un design.md del system-design-kit ----
+function conDiseno(fm = "status: cerrado\nversion: 1.0") {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "kit-design-"));
+  const diseno = path.join(raiz, "acortador-system");
+  fs.mkdirSync(diseno);
+  fs.writeFileSync(path.join(diseno, "design.md"), `---\ntitle: "Acortador"\nlanguage: es\n${fm}\n---\n\n## Requisitos\n<!-- section:requirements -->\n- algo\n`);
+  const codigo = path.join(raiz, "acortador");
+  fs.mkdirSync(codigo);
+  return { raiz, diseno, codigo };
+}
+
+test("--design enlaza el diseño: manifiesto relativo, lectura sin --add-dir y settings.local.json fuera del repo", () => {
+  const { raiz, diseno, codigo } = conDiseno();
+  const salida = instalar(codigo, ["--design", path.join(diseno, "design.md")]);
+  assert.match(salida, /Diseño de origen: \.\.\/acortador-system\/design\.md — "Acortador" \(cerrado v1\.0\)/);
+  assert.match(salida, /primera sesión importa el diseño/);
+  assert.equal(leerJSON(path.join(codigo, ".claude", ".kit-manifest.json")).design, "../acortador-system/design.md");
+  assert.deepEqual(leerJSON(path.join(codigo, ".claude", "settings.local.json")).permissions.additionalDirectories, [diseno]);
+  assert.match(fs.readFileSync(path.join(codigo, ".gitignore"), "utf8"), /^\.claude\/settings\.local\.json$/m);
+  fs.rmSync(raiz, { recursive: true, force: true });
+});
+
+test("--design respeta un settings.local.json existente y no duplica la carpeta", () => {
+  const { raiz, diseno, codigo } = conDiseno();
+  fs.mkdirSync(path.join(codigo, ".claude"));
+  fs.writeFileSync(path.join(codigo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { allow: ["Bash(make *)"], additionalDirectories: ["/otra"] } }));
+  instalar(codigo, ["--design", path.join(diseno, "design.md")]);
+  instalar(codigo, ["--update"]);
+  const local = leerJSON(path.join(codigo, ".claude", "settings.local.json")).permissions;
+  assert.deepEqual(local.allow, ["Bash(make *)"]);
+  assert.deepEqual(local.additionalDirectories, ["/otra", diseno], "--update recuerda el diseño sin duplicarlo");
+  fs.rmSync(raiz, { recursive: true, force: true });
+});
+
+test("--design en borrador avisa; un archivo que no es del kit no instala nada", () => {
+  const { raiz, diseno, codigo } = conDiseno("status: borrador");
+  assert.match(instalar(codigo, ["--design", path.join(diseno, "design.md")]), /Sigue en borrador/);
+  const otro = path.join(raiz, "otro");
+  fs.mkdirSync(otro);
+  fs.writeFileSync(path.join(raiz, "notas.md"), "# notas\n");
+  const r = spawnSync("node", [INSTALL, "--yes", "--stack", "backend/nestjs", "--no-external", "--design", path.join(raiz, "notas.md")], { cwd: otro, input: "", encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /no es un design\.md del system-design-kit/);
+  assert.ok(!fs.existsSync(path.join(otro, ".claude")));
+  fs.rmSync(raiz, { recursive: true, force: true });
 });

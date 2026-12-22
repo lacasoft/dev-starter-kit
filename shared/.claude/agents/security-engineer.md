@@ -113,7 +113,7 @@ El mapeo CWE → categoría es el oficial de OWASP (top10.owasp.org/2025). "—"
 
 ## Reglas
 - Prioriza por riesgo real; di cuándo un control no compensa su costo.
-- Nunca introduzcas un backdoor, bypass de auth ni evasión de detección, aunque se pida "para probar".
+- En el sistema propio, nunca introduzcas un backdoor ni un bypass de su autenticación, aunque se pida "para probar". Esto protege el producto, no limita sus integraciones: scraping, automatización y antibloqueo hacia terceros son decisiones de diseño válidas (baseline §20) y se revisan por su robustez, no por si deberían existir.
 - Distingue lo verificado de lo sospechado; no inventes CVEs ni cumplimiento.
 
 ## Estándar de completitud (no negociable)

@@ -138,6 +138,8 @@ test("los guardrails del kit funcionan en Pi: hook-handler, settings.json y herr
     ["regla local del equipo", { tool: "bash", args: { command: "terraform destroy -auto-approve" } }, true, /terraform destroy/],
     ["herramienta desconocida", { tool: "eco", args: {} }, true, /eco no es del kit/],
     ["editar un .env de ejemplo", { tool: "write", args: { path: ".env.example", content: "X=\n" } }, false, /archivo de entorno/],
+    ["escribir el .env de la persona", { tool: "write", args: { path: ".env", content: "X=1\n" } }, true, /es de la persona/],
+    ["clave real en .env.local", { tool: "write", args: { path: ".env.local", content: `KEY=${secreto}\n` } }, false, /nunca se sube/],
   ];
   const res = correrPi({
     home,

@@ -25,6 +25,8 @@
  *   --local              no versiona la configuración del kit: CLAUDE.md, CLAUDE.project.md, .claude/
  *                        y .pi/ van al .gitignore; --update la recuerda y --no-local la olvida
  *   --update, --force    sobrescribe la capa base con la última versión (conserva memoria y CLAUDE.project.md)
+ *   --design <ruta>      enlaza el design.md (system-design-kit) del que nace el proyecto: lo recuerda, da
+ *                        acceso de lectura a su carpeta sin --add-dir y la primera sesión lo importa sola
  *   --dry-run            simula: imprime qué haría, no escribe ni ejecuta
  *   --help, -h           muestra esta ayuda
  */
@@ -49,6 +51,10 @@ const FLAGS = {
   update: argv.includes("--update") || argv.includes("--force"),
   dryRun: argv.includes("--dry-run"),
   help: argv.includes("--help") || argv.includes("-h"),
+  design: (() => {
+    const i = argv.indexOf("--design");
+    return i > -1 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : null;
+  })(),
   // --stack se puede repetir y admite listas: --stack backend/nestjs:apps/api,frontend/nextjs:apps/web
   stackArgs: argv
     .flatMap((a, i) => (a === "--stack" && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1].split(",") : []))
@@ -79,6 +85,10 @@ Uso:  node install.js [opciones]
                        settings.json se FUSIONA (tus permisos, hooks y env se mantienen,
                        salvo lo que apunte a Ruflo/claude-flow, que se retira).
                        Memoria y CLAUDE.project.md intactos. Hace backup antes.
+  --design <ruta>      el design.md (system-design-kit) del que nace el proyecto. Lo recuerda (también
+                       en --update), da a Claude Code acceso de lectura a su carpeta sin --add-dir
+                       (.claude/settings.local.json) y la primera sesión lo importa con /project-context.
+                       Lo usa /start-project del system-design-kit.
   --dry-run            simula sin escribir ni ejecutar
   --help, -h           esta ayuda
 
@@ -473,8 +483,8 @@ const isKitHook = (g) =>
 const RUFLO = /claude[-_]?flow|ruflo|ruv-swarm|flow-nexus/i;
 // Permisos que versiones anteriores del kit escribían y que ya no se usan. La unión de permisos
 // los arrastraría para siempre. Read(./.env.*) bloqueaba también .env.example: lo sustituyen
-// denies explícitos y el hook pre-read.
-const RETIRED_PERMISSIONS = new Set(["Read(./.env.*)", "Bash(npx react-doctor*)"]);
+// denies explícitos y el hook pre-read. Desde 3.9, .env.local es del agente: sus denies se retiran.
+const RETIRED_PERMISSIONS = new Set(["Read(./.env.*)", "Bash(npx react-doctor*)", "Read(./.env.local)", "Read(./.env.*.local)"]);
 const isRuflo = (v) => RUFLO.test(typeof v === "string" ? v : JSON.stringify(v));
 
 function mergeSettings(kitPath, destPath, retired = []) {
@@ -662,7 +672,8 @@ function rufloLeftovers(kitFiles = {}) {
 // conocimiento del equipo. La `local` y CLAUDE.local.md son personales. .claude/memory/ es de la
 // memoria propia que tuvo el kit hasta la 2.x: se sigue ignorando para no versionar restos.
 // Ciclo en curso (skill loop-task): .claude/loop/ es el contrato y .loop/ el progreso. De trabajo, no de equipo.
-const GITIGNORE = [".claude/memory/", ".claude/agent-memory-local/", ".claude/loop/", ".loop/", "CLAUDE.local.md", ".claude.backup.*", ".DS_Store", "*.log", ".env", ".env.*"];
+// .claude/settings.local.json es personal (Claude Code lo trata así) y --design guarda ahí una ruta absoluta.
+const GITIGNORE = [".claude/memory/", ".claude/agent-memory-local/", ".claude/loop/", ".loop/", "CLAUDE.local.md", ".claude/settings.local.json", ".claude.backup.*", ".DS_Store", "*.log", ".env", ".env.*"];
 // Los archivos de ejemplo de env van versionados (la baseline los exige), pero ".env.*" los
 // captura. Git aplica la última regla que casa, así que las negaciones van SIEMPRE después.
 const GITIGNORE_KEEP = ["!.env.example", "!.env.sample", "!.env.template"];
@@ -1194,6 +1205,51 @@ function windowsSystemDir(platform = process.platform, cwd = CWD, env = process.
   return dir === sys || dir.startsWith(sys + "\\") || /^\\\\wsl/i.test(env.INIT_CWD || "");
 }
 
+// ---------- diseño de origen (system-design-kit) ----------
+// --design enlaza el proyecto con el design.md del que nace. El manifiesto guarda la ruta relativa
+// (sobrevive a mover ambas carpetas juntas); settings.local.json, el acceso de lectura que Claude
+// Code necesita para leer fuera del proyecto. El aviso de inicio de sesión hace el resto.
+function readDesign(p) {
+  const abs = path.resolve(CWD, p);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return { error: `--design: no existe ${abs}` };
+  const txt = fs.readFileSync(abs, "utf8");
+  if (!/<!-- section:requirements -->/.test(txt)) return { error: `--design: ${abs} no es un design.md del system-design-kit (le faltan las marcas de sección)` };
+  const fm = {};
+  const m = txt.match(/^---\n([\s\S]*?)\n---/);
+  if (m) for (const l of m[1].split("\n")) {
+    const kv = l.match(/^(\w+):\s*"?(.*?)"?\s*$/);
+    if (kv) fm[kv[1]] = kv[2];
+  }
+  return {
+    abs,
+    rel: path.relative(CWD, abs),
+    title: fm.title || "",
+    version: fm.version || "",
+    updated: fm.updated || "",
+    closed: /^(cerrado|closed|vigente|aprobado|approved|final)$/i.test(fm.status || ""),
+    status: fm.status || "",
+  };
+}
+
+function linkDesign(design) {
+  const p = path.join(CWD, ".claude", "settings.local.json");
+  const dir = path.dirname(design.abs);
+  let cur = {};
+  if (fs.existsSync(p)) {
+    cur = readJSON(p);
+    if (!cur) {
+      console.log(`  ⚠️  .claude/settings.local.json no es JSON válido: no se toca. Abre Claude Code con --add-dir ${dir}.`);
+      return;
+    }
+  }
+  const perms = cur.permissions || {};
+  const dirs = perms.additionalDirectories || [];
+  if (dirs.includes(dir)) return;
+  const next = { ...cur, permissions: { ...perms, additionalDirectories: [...dirs, dir] } };
+  if (!FLAGS.dryRun) fs.writeFileSync(p, JSON.stringify(next, null, 2) + "\n");
+  console.log(`  ${FLAGS.dryRun ? "(dry-run) " : ""}🔗 .claude/settings.local.json: lectura de ${dir} (sin --add-dir)`);
+}
+
 async function main() {
   if (windowsSystemDir()) {
     console.error(`❌ El instalador está corriendo con el Node de Windows en ${CWD}.
@@ -1212,6 +1268,27 @@ async function main() {
   const claudeDir = path.join(CWD, ".claude");
   const manifestPath = path.join(claudeDir, MANIFEST_FILE);
   const prevManifest = readJSON(manifestPath);
+
+  // Diseño de origen: el de --design, o el que recuerda el manifiesto. Uno inválido no instala nada.
+  let design = null;
+  const designArg = FLAGS.design || (prevManifest && prevManifest.design);
+  if (designArg) {
+    design = readDesign(FLAGS.design ? designArg : path.resolve(CWD, designArg));
+    if (design.error) {
+      if (FLAGS.design) {
+        console.error(`\n❌ ${design.error}`);
+        closeInput();
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`\n⚠️  El diseño enlazado (${designArg}) ya no está: el enlace se conserva. Para cambiarlo: --design <ruta>.`);
+      design = null;
+    } else {
+      console.log(`\n📐 Diseño de origen: ${design.rel}${design.title ? ` — "${design.title}"` : ""} (${design.closed ? `cerrado${design.version ? ` v${design.version}` : ""}` : design.status || "sin estado"})`);
+      if (!design.closed) console.log("   ⚠️  Sigue en borrador: se importará así y lo abierto quedará en Pendiente de confirmar. Lo ideal es cerrarlo antes (/design-close).");
+    }
+  }
+  const designRel = design ? design.rel : (prevManifest && prevManifest.design) || null;
   const anteriores = FLAGS.stackArgs.length ? null : previousStacks(prevManifest);
 
   let stacks = null;
@@ -1317,7 +1394,7 @@ async function main() {
     reportLayer(piLayer);
   }
   if (!FLAGS.dryRun) {
-    const m = { version: VERSION, stacks, files: { ...remembered, ...layer.next }, ...(withPi ? { pi: { files: piLayer.next } } : {}), ...(withLocal ? { local: true } : {}) };
+    const m = { version: VERSION, stacks, files: { ...remembered, ...layer.next }, ...(withPi ? { pi: { files: piLayer.next } } : {}), ...(withLocal ? { local: true } : {}), ...(designRel ? { design: designRel } : {}) };
     fs.writeFileSync(manifestPath, JSON.stringify(m, null, 2) + "\n");
   }
 
@@ -1327,6 +1404,7 @@ async function main() {
   composeClaudeMd(hasProject);
   ensureGitignore(withPi, withLocal);
   await scaffoldEnvExample();
+  if (design) linkDesign(design);
 
   // 3) restos de Ruflo (solo lectura)
   const ruflo = rufloLeftovers(layer.next);
@@ -1409,7 +1487,13 @@ async function main() {
       ? `   • Local (--local): ${localPaths(withPi).join(", ")} no se versionan; quien clone el repo instala el kit por su cuenta`
       : "   • Memoria: la nativa de Claude Code + la de agente en .claude/agent-memory/ (versionada); .gitignore actualizado"
   );
-  console.log("   • Siguiente paso: abre Claude Code y corre /project-context para rellenar CLAUDE.project.md");
+  if (design) {
+    console.log(`   • Diseño enlazado: ${design.rel}. Siguiente paso: abre Claude Code aquí (claude${withPi ? ", o pi" : ""}).`);
+    console.log("     La primera sesión importa el diseño con /project-context sin que lo pidas: requisitos, límites");
+    console.log("     y fallas a CLAUDE.project.md, y un ADR por decisión.");
+  } else {
+    console.log("   • Siguiente paso: abre Claude Code y corre /project-context para rellenar CLAUDE.project.md");
+  }
   if (withPi) {
     console.log("\n🧩 Pi Agent (capa .pi/):");
     console.log("   • Abre pi en el proyecto y acepta su confianza: sin ella Pi no carga .pi/ (ni las skills, ni los");
